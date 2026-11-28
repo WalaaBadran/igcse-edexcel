@@ -445,7 +445,7 @@ ${fixesHTML()}
   /* 🗓️ The whole year (user 2026-10-19: "all sites should have term 1, 2 & 3"): window.YEAR_PLAN comes from the site's year-plan.js
      { now: 1, source: '…', terms: [{ when: 'Sep–Dec', units: [{ name, on: true (practice on this site), tbc: true }] }, …] } */
   // Term start dates (school calendar 2026–2027). A term opens on its first day; earlier terms stay open all year. YEAR_PLAN.starts overrides.
-  const STARTS = Object.assign({ '1': '2026-08-31', '2': '2027-01-04', '3': '2027-04-12' }, (window.YEAR_PLAN || {}).starts || {});
+  const STARTS = Object.assign({ '1': '2026-08-31', '2': '2026-11-28', '3': '2027-04-12' }, (window.YEAR_PLAN || {}).starts || {});
   const d0 = new Date(), TODAY = d0.getFullYear() + '-' + String(d0.getMonth() + 1).padStart(2, '0') + '-' + String(d0.getDate()).padStart(2, '0');
   const NOW = ['3', '2', '1'].map(Number).find(n => STARTS[n] && TODAY >= STARTS[n]) || 1;
   const opens = n => new Date(STARTS[n] + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });

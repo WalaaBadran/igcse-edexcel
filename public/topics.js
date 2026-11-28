@@ -9,7 +9,7 @@ window.Y8M_ASSESSMENTS = [];
   const A = window.Y8M_ASSESSMENTS, KEY = 'y8m-assessment';
 
   // 🔒 Term 2 and 3 open on the first day of that term (school calendar 2026–2027; user, 2026-10-19: "keep them not available to open until terms start")
-  const TERM_STARTS = { '2': '2027-01-04', '3': '2027-04-12' };   // opens on the term's first day (school calendar); earlier terms stay open all year
+  const TERM_STARTS = { '2': '2026-11-28', '3': '2027-04-12' };   // opens on the term's first day (school calendar); earlier terms stay open all year
   const d0 = new Date(), TODAY = d0.getFullYear() + '-' + String(d0.getMonth() + 1).padStart(2, '0') + '-' + String(d0.getDate()).padStart(2, '0');
   (A || []).forEach(a => { const o = TERM_STARTS[String(a.id)[0]]; if (o && TODAY < o) { a.locked = true; a.opens = o; } });
   let id = null; try { id = localStorage.getItem(KEY); } catch (e) {}

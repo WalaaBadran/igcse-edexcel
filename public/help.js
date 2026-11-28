@@ -449,7 +449,8 @@ ${fixesHTML()}
   const d0 = new Date(), TODAY = d0.getFullYear() + '-' + String(d0.getMonth() + 1).padStart(2, '0') + '-' + String(d0.getDate()).padStart(2, '0');
   const NOW = ['3', '2', '1'].map(Number).find(n => STARTS[n] && TODAY >= STARTS[n]) || 1;
   const opens = n => new Date(STARTS[n] + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
-  const termRow = n => [1, 2, 3].slice(0, n).map(i => `<span class="term${i === NOW ? ' on' : ''}">Term ${i}<br><small>${i < NOW ? '✅ Done' : i === NOW ? '✅ Here now' : '🔒 Opens ' + opens(i)}</small></span>`).join('');
+  const TERM_ENDS = { 1: '2026-12-11', 2: '2027-04-02', 3: '2027-07-02' };   // a past term reads "Done" only after its real end date; before that it stays "Open"
+  const termRow = n => [1, 2, 3].slice(0, n).map(i => { const ended = TERM_ENDS[i] && TODAY > TERM_ENDS[i], open = STARTS[i] && TODAY >= STARTS[i]; return `<span class="term${i === NOW ? ' on' : ''}">Term ${i}<br><small>${ended ? '✅ Done' : open ? (i === NOW ? '✅ Here now' : '✅ Open') : '🔒 Opens ' + opens(i)}</small></span>`; }).join('');
   function yearHTML(open) {
     const Y = window.YEAR_PLAN; if (!Y || !Y.terms) return '';
     // 🚀 get ahead: free Oak National Academy lessons for a unit (YEAR_PLAN unit.oak), locked until its term starts

@@ -258,6 +258,15 @@ canvas.pad { display: block; width: 100%; height: 300px; border: 1px solid var(-
 .subbar a.on { background: var(--card); border-color: var(--line); color: var(--ink); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .subbar a.on { color: var(--ink); } }
 </style>
+<style>
+/* Easier on phones: bigger finger-friendly tap targets (student feedback, Dec 2026) */
+@media (max-width: 700px) {
+  .chip, .btn.small { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
+  .btn { min-height: 44px; }
+  .tabs a, .subbar a { min-height: 44px; display: inline-flex; align-items: center; }
+  header .bar button, header .bar a.btn { min-height: 40px; }
+}
+</style>
 </head>
 <body>
 <header><div class="bar"><a class="logo" href="#/">🧮 IGCSE Edexcel Maths</a>

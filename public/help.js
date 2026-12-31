@@ -213,7 +213,7 @@ ${window.ASK_AI ? `<div class="card" style="margin-top:12px"><h3>🤖 Stuck? Ask
 ${o.aiMark ? `<div class="card" id="aimark" style="margin-top:12px"><h3>👪 For parents: AI marking (⚡ Mark here)</h3>
   <p class="small" style="margin:0 0 6px"><b>⚡ Mark here</b> sends your child's writing to a free AI (run by Cloudflare) for detailed feedback. Nothing is saved. Because of the UAE Ministry of Education guidance on AI for children under 13, it is <b>off</b> until a parent switches it on for this phone or computer.</p>
   <p class="small" lang="ar" dir="rtl" style="margin:0 0 8px"><b>⚡ Mark here</b> يرسل كتابة طفلك إلى ذكاء اصطناعي مجاني (تشغّله Cloudflare) للحصول على ملاحظات مفصّلة، ولا يُحفظ شيء. وبسبب إرشادات وزارة التربية والتعليم في الإمارات حول الذكاء الاصطناعي للأطفال دون 13 سنة، يبقى <b>مغلقًا</b> حتى يفعّله وليّ الأمر على هذا الهاتف أو الحاسوب.</p>
-  <label style="display:flex;gap:10px;align-items:flex-start;border:2px solid var(--line,#d0d5dd);border-radius:14px;padding:12px;cursor:pointer"><input type="checkbox" style="width:22px;height:22px;flex:none;margin:2px 0 0" ${aiOk() ? 'checked' : ''} onchange="try { localStorage.setItem('ai-ok', this.checked ? '1' : '') } catch (e) {} document.getElementById('aimarkst').textContent = this.checked ? '✓ AI marking is on for this device. · التصحيح بالذكاء الاصطناعي مفعّل على هذا الجهاز.' : 'AI marking is off for this device. · التصحيح بالذكاء الاصطناعي مغلق على هذا الجهاز.'"><span>I am a parent and I allow AI marking on this device.<br><span lang="ar" dir="rtl">أنا وليّ الأمر وأسمح بالتصحيح بالذكاء الاصطناعي على هذا الجهاز.</span></span></label>
+  <label style="display:flex;gap:10px;align-items:flex-start;border:2px solid var(--line,#d0d5dd);border-radius:14px;padding:12px;cursor:pointer"><input type="checkbox" class="aiokbox" style="width:22px;height:22px;flex:none;margin:2px 0 0" ${aiOk() ? 'checked' : ''}><span>I am a parent and I allow AI marking on this device.<br><span lang="ar" dir="rtl">أنا وليّ الأمر وأسمح بالتصحيح بالذكاء الاصطناعي على هذا الجهاز.</span></span></label>
   <p class="small muted" id="aimarkst" style="margin:6px 0 0">${aiOk() ? '✓ AI marking is on for this device. · التصحيح بالذكاء الاصطناعي مفعّل على هذا الجهاز.' : 'AI marking is off for this device. · التصحيح بالذكاء الاصطناعي مغلق على هذا الجهاز.'}</p></div>` : ''}
 <div class="card" style="margin-top:12px"><h3>📣 Tell us</h3>
   <p style="margin:0">Tap <b>📣 Tell us</b> at the top of any page: 🚩 tell us about a mistake, ➕ ask for something to be added, ❤️ say what you think of the site, 📅 tell us how often you use it, or 🛠️ say what would make it better. It goes straight to the parent who made this site, with the page you were on. When they reply, the button blinks red and blue: open it to read the reply. Your messages stay there on this device. You can also tap 👍 or 👎 at the bottom of a page to say if it helped you.</p></div>
@@ -1060,6 +1060,15 @@ html:not(.sync-on) .needsync { display: none !important; }`;
     new MutationObserver(addBars).observe(app, { childList: true }); addBars(); checkReplies();
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', watch); else watch();
+  document.addEventListener('change', e => {
+    const cb = e.target;
+    if (!cb || !cb.classList || !cb.classList.contains('aiokbox')) return;
+    try { localStorage.setItem('ai-ok', cb.checked ? '1' : ''); } catch (_) {}
+    const st = document.getElementById('aimarkst');
+    if (st) st.textContent = cb.checked
+      ? '✓ AI marking is on for this device. · التصحيح بالذكاء الاصطناعي مفعّل على هذا الجهاز.'
+      : 'AI marking is off for this device. · التصحيح بالذكاء الاصطناعي مغلق على هذا الجهاز.';
+  });
   window.HELP = { view };
 })();
 // 🔄 Automatic updates (user 2026-10-19: "sometimes even with refresh the updates not applied until i close and open";

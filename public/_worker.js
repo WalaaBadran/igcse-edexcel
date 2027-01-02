@@ -222,15 +222,6 @@ let visitsReady = false;
 const VSCHEMA = 'v19';
 const VDLK = Object.assign(Object.create(null), { dl: '⬇️ Downloaded', file: '📄 Opened', print: '🖨️ Printed' });   // not 'open': a show link's 'open' row = a go started   // ⬇️ kinds of file use (help.js fileUse)
 const vDlName = f => String(f || '').replace(/[\u0000-\u001f<>"`\\]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
-function vGeo(request) {   // 🌍 owner-only: Cloudflare's rough country + UAE emirate of a visit. No IP, no city. Emirate guess is rough.
-  try {
-    const cf = request.cf || {};
-    const c = String(cf.country || '').replace(/[^A-Z]/gi, '').slice(0, 2).toUpperCase();
-    if (!c || c === 'XX' || c === 'T1') return '';
-    const r = String(cf.region || '').replace(/[^A-Za-z -]/g, '').trim().slice(0, 24);
-    return c === 'AE' && r ? c + '|' + r : c;
-  } catch (e) { return ''; }
-}
 async function visitsTable(db) {
   if (visitsReady) return;
   try { const r = await db.prepare("SELECT val FROM vkeys WHERE name = 'schema-visits'").first(); if (r && r.val === VSCHEMA) { visitsReady = true; return; } } catch (e) {}
@@ -244,7 +235,6 @@ async function visitsTable(db) {
   try { await db.prepare('ALTER TABLE vdev ADD COLUMN pass INTEGER').run(); } catch (e) {}   // v10: that device had the 🔑 class pass
   try { await db.prepare('ALTER TABLE vdev ADD COLUMN visits INTEGER').run(); } catch (e) {}   // v15: visits that day (used again after 30+ minutes away)
   try { await db.prepare('ALTER TABLE vdev ADD COLUMN who TEXT').run(); } catch (e) {}   // v15: the same anonymous device on different days (hash of site + its random number)
-  try { await db.prepare('ALTER TABLE vdev ADD COLUMN geo TEXT').run(); } catch (e) {}   // v19: rough origin (country + emirate) of the visit, owner-only
   await db.prepare('CREATE TABLE IF NOT EXISTS vguest (tok TEXT PRIMARY KEY, scope TEXT, exp INTEGER)').run();   // v7: guest visits across sites
   try { await db.prepare('ALTER TABLE vguest ADD COLUMN pass TEXT').run(); } catch (e) {}
   await db.prepare('CREATE TABLE IF NOT EXISTS vgdev (g TEXT, site TEXT, devh TEXT, PRIMARY KEY (g, site))').run();   // v9: the device of each guest visit
@@ -379,7 +369,7 @@ async function visitsHook(request, env, ctx) {
       await visitsTable(env.DB);
       let isNew = url.searchParams.get('n') === '1' ? 1 : 0;   // n: older pages still cached on phones; no number at all (storage blocked) = not a new device each load
       if (dev) {
-        const r = await env.DB.prepare('INSERT OR IGNORE INTO vdev (day, site, dev, at, kind, who, geo) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)').bind(day, site, (await vsha(day + ':' + site + ':' + dev)).slice(0, 32), vTime(), vKind(request.headers.get('user-agent') || ''), (await vsha('who:' + site + ':' + dev)).slice(0, 16), vGeo(request)).run();
+        const r = await env.DB.prepare('INSERT OR IGNORE INTO vdev (day, site, dev, at, kind, who) VALUES (?1, ?2, ?3, ?4, ?5, ?6)').bind(day, site, (await vsha(day + ':' + site + ':' + dev)).slice(0, 32), vTime(), vKind(request.headers.get('user-agent') || ''), (await vsha('who:' + site + ':' + dev)).slice(0, 16)).run();
         isNew = r.meta && r.meta.changes ? 1 : 0;
         if (await cpHas(request, env.DB)) await env.DB.prepare('UPDATE vdev SET pass = 1 WHERE day = ?1 AND site = ?2 AND dev = ?3 AND pass IS NULL').bind(day, site, (await vsha(day + ':' + site + ':' + dev)).slice(0, 32)).run();
         if (isNew) await env.DB.prepare('DELETE FROM vdev WHERE day < ?1').bind(vDay(15)).run();   // 15 days (was 3): enough to see who comes back
@@ -655,8 +645,6 @@ async function visitsHook(request, env, ctx) {
       cp3 = await env.DB.prepare("SELECT COUNT(*) AS n, COALESCE(SUM(pass), 0) AS p FROM vdev WHERE site != 'igcse-edexcel' AND day >= ?1").bind(vDay(2)).first() || cp3;   // today and the 2 days before (vdev keeps 4)
     } catch (e) {}
     const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-    let vgeo = [];
-    if (env.DB) try { vgeo = (await env.DB.prepare("SELECT geo, COUNT(DISTINCT who) AS devices, COUNT(*) AS nrec, MIN(day) AS first, MAX(day) AS last FROM vdev WHERE geo IS NOT NULL AND geo != '' AND day >= ?1 GROUP BY geo ORDER BY devices DESC, nrec DESC").bind(vDay(14)).all()).results || []; } catch (e) {}
     const KIND = { mistake: '🚩 Mistake', add: '➕ Add something', opinion: '❤️ Opinion', often: '📅 How often', improve: '🛠️ Make it better', idea: '💡 Idea to improve', dislike: '👎 Doesn’t like', other: '💬 Message' };
     const when = ms => { const d = new Date(ms + 4 * 3600e3); return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }) + ' ' + d.toISOString().slice(11, 16); };
     const threads = {}; for (const c of chats.slice().reverse()) (threads[c.thread] = threads[c.thread] || []).push(c);
@@ -830,20 +818,6 @@ ${(() => {
 ${newLink ? `<div class="newlink"><b>Your new show link</b> (it is shown only now):<br><span id="nl">${esc(newLink)}</span><br><button type="button" id="cp" style="margin-top:8px">Copy the link</button> <span id="cpd" class="small"></span></div>` : ''}
 ${passes.length ? `<div class="wrap" style="margin-top:10px"><table style="min-width:0"><tr><th>Link for</th><th>Made</th><th>Goes left</th><th style="text-align:left">Opened (UAE time) and sites visited</th><th></th></tr>${passes.map(p => `<tr><td>${esc(vPassName(p.site))}</td><td>${when(p.created)}</td><td>${p.uses > 0 ? p.uses + ' of 2' : 'used up / stopped'}</td><td class="l">${goes(p.tok)}</td><td>${p.uses > 0 ? `<form method="post" action="/__visits/stop" style="margin:0">${hid('k', k)}${hid('id', p.id)}<button type="submit" class="ghost">Stop it</button></form>` : `<form method="post" action="/__visits/reopen" style="margin:0">${hid('k', k)}${hid('id', p.id)}<button type="submit" class="ghost" title="The same link works one more time">↩ Reopen (1 more go)</button></form>`}<form method="post" action="/__visits/del" style="margin:6px 0 0">${hid('k', k)}${hid('id', p.id)}<button type="submit" class="ghost" data-sure="Tap again to delete" title="Remove it from the list; it stops working">🗑 Delete</button></form></td></tr>`).join('')}</table></div>
 ${passes.some(p => p.uses <= 0) ? `<form method="post" action="/__visits/delused" style="margin:10px 0 0">${hid('k', k)}<button type="submit" class="ghost" data-sure="Tap again: delete all used-up links">🗑 Delete all used-up / stopped links</button></form>` : ''}` : ''}
-${(() => {
-  const cname = c => { try { return new Intl.DisplayNames(['en'], { type: 'region' }).of(c) || c; } catch (e) { return c; } };
-  const parse = g => { const i = String(g).indexOf('|'); return i < 0 ? { c: String(g), r: '' } : { c: g.slice(0, i), r: g.slice(i + 1) }; };
-  const gr = vgeo.map(x => { const q = parse(x.geo); const home = q.c === 'AE' && q.r === 'Dubai'; return { devices: x.devices || 0, nrec: x.nrec || 0, first: x.first, last: x.last, home, label: q.c === 'AE' ? (q.r ? 'UAE \u00b7 ' + q.r : 'UAE \u00b7 (emirate unknown)') : cname(q.c) }; });
-  gr.sort((a, b) => (a.home - b.home) || (b.devices - a.devices));
-  const out = gr.filter(r => !r.home).reduce((a, r) => a + r.devices, 0);
-  const seen = r => !r.first ? '' : (r.first === r.last ? nice(r.first) : nice(r.first) + ' \u2013 ' + nice(r.last));
-  const head = `<h2 id="origin">\ud83c\udf0d Where visits come from <small style="color:var(--muted)">\u00b7 last 14 days</small></h2>
-<p>Each visit is tagged with Cloudflare's rough guess of its country and, inside the UAE, its emirate \u2014 using the same anonymous device rows as the lists below (no names, no IP address). Everyone you expect is in Dubai, so an <b style="color:#b06000">orange row</b> is a device opening your sites from outside Dubai. <b>The emirate guess is rough</b> (UAE mobile networks often route through one emirate), so treat an odd emirate as a hint to watch, not proof.</p>`;
-  if (!vgeo.length) return head + '<p>No places recorded yet \u2014 this fills in from each new visit once the update is live. Check again tomorrow.</p>';
-  const body = gr.map(r => `<tr${r.home ? '' : ' style="background:#fff4e5"'}><td>${r.home ? '' : '\u26a0\ufe0f '}${esc(r.label)}</td><td><b>${r.devices}</b></td><td>${r.nrec}</td><td>${seen(r)}</td></tr>`).join('');
-  const note = out ? `<p style="margin-top:8px">\u26a0\ufe0f <b>${out} device${out === 1 ? '' : 's'}</b> opened your sites from outside Dubai in the last 14 days. Nothing on the sites is private, so this matters only if it bothers you \u2014 tell me and we can set up a family code or fresh links.</p>` : '<p style="margin-top:8px">\u2705 No visits from outside Dubai recorded in the last 14 days.</p>';
-  return head + `<div class="wrap"><table style="min-width:0"><tr><th>Where (rough)</th><th>Devices</th><th>Visits</th><th>Seen on</th></tr>${body}</table></div>` + note;
-})()}
 <h2 id="visits">📈 Visits</h2>
 <div class="wrap"><table><tr><th>Day</th>${sites.map(s => `<th>${VSITES[s]}</th>`).join('')}<th>Day total</th></tr>
 ${days.length ? days.map(d => `<tr><td>${nice(d)}</td>${sites.map(s => cell(d, s)).join('')}<td><b>${sum(rows.filter(r => r.day === d))[0]}</b>${used2(d) ? `<small> · ${used2(d)} used</small>` : ''}</td></tr>`).join('') : `<tr><td colspan="${sites.length + 2}">No visits counted yet. Open any site, then refresh this page.</td></tr>`}

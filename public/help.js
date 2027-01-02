@@ -683,15 +683,16 @@ ${fixesHTML()}
       const setAll = op => { (function r(n) { if (!n.leaf && n.kids.length) n.open = op; n.kids.forEach(r); })(root); root.open = true; paint(); };
       w.innerHTML = `<div class="mm-top"><h2>🧠 Mind map</h2><button type="button" data-mm="all">Open all</button><button type="button" data-mm="none">Close all</button><button type="button" data-mm="x">✕ Close</button></div>
         <p class="small muted" style="margin:0 0 10px">Made from this page. Tap a coloured branch to open or close it.</p><div class="mmbox" style="overflow:auto;-webkit-overflow-scrolling:touch"></div>`;
-      const key = e => { if (e.key === 'Escape') { w.remove(); document.removeEventListener('keydown', key); } };
+      const closeMap = () => { w.remove(); document.removeEventListener('keydown', key); window.removeEventListener('hashchange', closeMap); };
+      const key = e => { if (e.key === 'Escape') closeMap(); };
       w.addEventListener('click', e => {
         const g = e.target.closest('.mmn'), b = e.target.closest('[data-mm]');
         if (g) { const id = +g.dataset.id; (function f(n) { if (n.id === id) { if (!n.leaf && n.kids.length) { n.open = !n.open; paint(); } return true; } return n.kids.some(f); })(root); }
-        if (b && b.dataset.mm === 'x') { w.remove(); document.removeEventListener('keydown', key); }
+        if (b && b.dataset.mm === 'x') closeMap();
         if (b && b.dataset.mm === 'all') setAll(true);
         if (b && b.dataset.mm === 'none') setAll(false);
       });
-      document.addEventListener('keydown', key); document.body.appendChild(w); paint();
+      document.addEventListener('keydown', key); window.addEventListener('hashchange', closeMap); document.body.appendChild(w); paint();
     }
     // 🎧 two voices read the page: A introduces each part, B reads its points
     let POD = null;

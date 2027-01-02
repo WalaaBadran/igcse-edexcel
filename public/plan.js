@@ -11,11 +11,13 @@
   const get = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } };
   const put = s => { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {} };
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const TOPICS = [...new Set(D.quiz.map(q => q.t))];
+  const ONLY = ((document.currentScript && document.currentScript.dataset.topics) || '').split('|').filter(Boolean);   // data-topics: the next assessment's topics ('' = all)
+  const TOPICS = [...new Set(D.quiz.map(q => q.t))].filter(t => !ONLY.length || ONLY.includes(t));
   const SIG = TOPICS.join('|');                       // changes when a new assessment's topics go in
   const DAY = 864e5, today = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; };
   const iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
   const nice = d => d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+  const passed = d => !!d && new Date(d + 'T00:00:00') < today();
   const LEVELS = {
     A: { min: 20, about: 'Step by step: one topic at a time, with extra practice on the harder ones.' },
     B: { min: 25, about: 'Steady: each topic once, extra practice where you need it, then exam questions.' },
@@ -27,10 +29,13 @@
   const TK = 'session-' + KEY + '-check';
   const keepT = () => { try { T ? localStorage.setItem(TK, JSON.stringify({ sig: SIG, t: Date.now(), T })) : localStorage.removeItem(TK); } catch (e) {} };
   const loadT = () => { try { const x = JSON.parse(localStorage.getItem(TK) || 'null'); return x && x.sig === SIG && Date.now() - x.t < 864e5 && x.T.ans ? x.T : null; } catch (e) { return null; } };
+  const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  // The quiz bank mostly lists the right answer first, so mix the options. Not the "how sure are you" faces (rate): their order is their meaning.
+  const mixOptions = q => { if (q.rate) return q; const order = shuffle(q.o.map((_, i) => i)); return Object.assign({}, q, { o: order.map(i => q.o[i]), a: order.indexOf(q.a) }); };
   function startTest() {
     const qs = [];
-    TOPICS.forEach(t => { const pool = D.quiz.filter(q => q.t === t).sort(() => Math.random() - .5); qs.push(...pool.slice(0, 2)); });
-    T = { qs: qs.sort(() => Math.random() - .5), i: 0, ans: qs.map(() => null) }; keepT();
+    TOPICS.forEach(t => { qs.push(...shuffle(D.quiz.filter(q => q.t === t)).slice(0, 2).map(mixOptions)); });
+    T = { qs: shuffle(qs), i: 0, ans: qs.map(() => null) }; keepT();
   }
   // Answering moves on; ← Back and Skip → move freely (user, 2026-10-18), and an answer can be changed until the last one is given.
   function move(d) {
@@ -117,7 +122,7 @@
     const head = `<h1>📅 My study plan</h1>
 <p class="muted">${esc(cfg.name || D.name)} · <b>Plan ${s.lvl}</b> · about ${LEVELS[s.lvl].min} minutes a day (suggested)</p>
 <div class="card pl-count">${exam ? (left > 0 ? `<b>${left} day${left === 1 ? '' : 's'}</b> until the exam on ${nice(exam)}` : left === 0 ? '<b>Exam day today. Good luck!</b>' : '<b>This exam is finished.</b> Your next plan appears when the next assessment is added.')
-      : cfg.manual ? dateEditor(cfg) + '<p class="small muted" style="margin:8px 0 0">Until you add it, this is a 2-week plan.</p>' : 'The exam date isn\'t set yet, so this is a 2-week plan. It will fit itself to the date once it\'s added.'}${exam && cfg.manual ? ' <a href="#/plan/date" class="small">change date</a>' : ''}</div>`
+      : cfg.manual ? (cfg.over ? '<p style="margin:0 0 8px"><b>The exam on ' + nice(new Date(cfg.over + 'T00:00:00')) + ' has passed.</b> Add your next date when you know it.</p>' : '') + dateEditor(cfg) + '<p class="small muted" style="margin:8px 0 0">Until you add it, this is a 2-week plan.</p>' : 'The exam date isn\'t set yet, so this is a 2-week plan. It will fit itself to the date once it\'s added.'}${exam && cfg.manual ? ' <a href="#/plan/date" class="small">change date</a>' : ''}</div>`
       + (exam && left > 0 && left <= 3 ? '<a class="card pl-tipcard" href="#/plan/tips">🌟 <b>It\'s exam week!</b> Read the exam-week tips →</a>' : '')
       + `<div class="pl-tools"><a class="btn ghost small" href="#/plan/remind">🔔 Daily reminder</a><button type="button" class="btn ghost small" data-plact="print">🖨️ Print my plan</button><button type="button" class="btn ghost small" data-plact="share">📤 Share my week</button><a class="btn ghost small" href="#/plan/tips">🌟 Exam-week tips</a></div><div class="pl-msg small" role="status"></div>`;
     if (exam && left < 0) return head;
@@ -217,10 +222,14 @@
   const setDate = d => { try { localStorage.setItem(DKEY, JSON.stringify({ sig: SIG, date: d })); } catch (e) {} };
   function dateEditor(cfg) {
     return `<p style="margin:0 0 8px">When is your exam? If you're not sure, ask your teacher.</p>
-<div class="pl-tools"><input type="date" id="pldate" value="${esc(cfg.exam || '')}" style="font:inherit;padding:6px 8px"><button type="button" class="btn small" data-plact="savedate">Save date</button></div>`;
+<div class="pl-tools"><input type="date" id="pldate" min="${iso(today())}" value="${esc(cfg.exam || '')}" style="font:inherit;padding:6px 8px"><button type="button" class="btn small" data-plact="savedate">Save date</button></div>`;
   }
+  // A preset date that has passed (or none yet) must not lock the plan: students then type their own date.
   function examFor(cfg) {
-    return { exam: cfg.manual ? myDate() : (typeof cfg.exam === 'string' ? cfg.exam : '') };
+    const preset = !cfg.manual && typeof cfg.exam === 'string' && !passed(cfg.exam) ? cfg.exam : '';
+    if (preset) return { exam: preset };
+    const mine = myDate();
+    return { exam: passed(mine) ? '' : mine, manual: true, over: !cfg.manual && passed(cfg.exam) ? cfg.exam : '' };
   }
 
   let CFG = {};
@@ -236,7 +245,12 @@
 <p class="small"><a href="#/plan/check">Skip: I don't know the date yet</a></p>`;
     }
     if (sub === 'date') { const ex0 = examFor(cfg); return `<h1>📅 My exam date</h1><div class="card">${dateEditor(Object.assign({}, cfg, ex0))}</div><p><a href="#/plan">← Back to my plan</a></p>`; }
+    const lastOver = [cfg.exam, myDate()].filter(passed).sort().pop() || '';   // the latest exam that is over
     cfg = CFG = Object.assign({}, cfg, examFor(cfg));
+    // A plan left over from a finished exam, or an undated plan whose 2 weeks are over, starts again today.
+    if (s.sig === SIG && s.start && ((lastOver && s.start <= lastOver) || (!cfg.exam && today() - new Date(s.start + 'T00:00:00') >= 14 * DAY))) {
+      s.start = iso(today()); s.ticks = {}; put(s);
+    }
     if (sub === 'skip') {   // no quick check: the standard plan (Plan B, topics in lesson order)
       put({ sig: SIG, lvl: 'B', skipped: true, pct: null, scores: Object.fromEntries(TOPICS.map(t => [t, [1, 1]])), start: iso(today()), ticks: s.sig === SIG ? s.ticks || {} : {} });
       setTimeout(() => { location.hash = '#/plan'; }, 0); return '';
@@ -270,7 +284,11 @@
     const qd = e.target.closest('[data-pldate]');
     if (qd) { setDate(qd.dataset.pldate); if (location.hash === '#/plan') render(); else location.hash = '#/plan'; return; }
     const sd = e.target.closest('[data-plact="savedate"]');
-    if (sd) { const v = (document.getElementById('pldate') || {}).value; if (v) { setDate(v); if (location.hash === '#/plan') render(); else location.hash = '#/plan'; } return; }
+    if (sd) {
+      const inp = document.getElementById('pldate'), v = inp && inp.value;
+      if (v && passed(v)) { inp.setCustomValidity('That date has passed. Choose today or later.'); inp.reportValidity(); inp.oninput = () => inp.setCustomValidity(''); return; }
+      if (v) { setDate(v); if (location.hash === '#/plan') render(); else location.hash = '#/plan'; } return;
+    }
     const a = e.target.closest('[data-plact]'); if (!a) return;
     const s = get(), act = a.dataset.plact;
     if (act === 'print') printPlan(); else if (act === 'share') share(s, CFG); else reminder(act, s, CFG);
@@ -347,7 +365,8 @@
     document.body.appendChild(d); d.querySelector('.pl-sp-x').focus();
   }
   function splashDate() {
-    return EXAM_TAG.split('|')[0] || myDate();
+    const t = EXAM_TAG.split('|')[0];
+    return t && !passed(t) ? t : (myDate() || t);
   }
   // Wait a moment so a launch celebration (if any) appears first; the countdown then waits for the next visit.
   // Only when the site is opened at its home page: a direct link (e.g. ⚡ Revise from the year page) goes straight there.
